@@ -9,6 +9,7 @@ import requests
 
 
 def normalize_secret(secret):
+    """Normalize the secret key to base32 format."""
     s = secret.strip().replace(" ", "")
     try:
         base64.b32decode(s, casefold=True)
@@ -41,11 +42,13 @@ def normalize_secret(secret):
 
 
 def generate_base32_key(secret: str) -> str:
+    """Normalize the secret and return a base32-encoded key."""
     key = normalize_secret(secret)
     return key
 
 
 def request_assignments_with_totp(key, api_url) -> list:
+    """Generate TOTP and request assignments from the API."""
     totp = pyotp.TOTP(key, digits=8, digest="sha256", interval=60)
     url = f"{api_url.rstrip('/')}/{totp.now()}/assignments"
     try:
@@ -62,6 +65,7 @@ def request_assignments_with_totp(key, api_url) -> list:
 
 
 def save_assignments_to_csv(assignments, filename="assignments.csv"):
+    """Save assignments to a CSV file."""
     if not assignments:
         logging.warning("No assignments to save.")
         return

@@ -8,6 +8,13 @@ import pyotp
 import requests
 
 
+def process_api_assignments(secret, api_url):
+    key = generate_base32_key(secret)
+    assignments = request_assignments_with_totp(key, api_url)
+    if assignments:
+        save_assignments_to_csv(assignments)
+
+
 def normalize_secret(secret):
     """Normalize the secret key to base32 format."""
     s = secret.strip().replace(" ", "")

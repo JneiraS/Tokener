@@ -5,9 +5,7 @@ import os
 from dotenv import load_dotenv
 
 from tokener_utils import (
-    generate_base32_key,
-    request_assignments_with_totp,
-    save_assignments_to_csv,
+    process_api_assignments,
 )
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
@@ -16,23 +14,7 @@ load_dotenv()
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Tokener - Générateur de TOTP et export CSV"
-    )
-    parser.add_argument(
-        "--secret",
-        type=str,
-        default=None,
-        help="Clé secrète (ou utiliser la variable d'environnement TOKEN_SECRET)",
-    )
-    parser.add_argument(
-        "--api-url",
-        type=str,
-        default=None,
-        help="URL de l'API (ou utiliser la variable d'environnement TOKEN_API_URL)",
-    )
-    args = parser.parse_args()
-
+    args = parse_command_line_args()
     secret = args.secret or os.environ.get("TOKEN_SECRET")
     api_url = args.api_url or os.environ.get("TOKEN_API_URL")
 
@@ -48,10 +30,28 @@ def main() -> None:
         )
         return
 
-    key = generate_base32_key(secret)
-    assignments = request_assignments_with_totp(key, api_url)
-    if assignments:
-        save_assignments_to_csv(assignments)
+    process_api_assignments(secret, api_url)
+
+
+def parse_command_line_args() -> argparse.Namespace:
+    """Parse command-line arguments."""
+    parser = argparse.ArgumentParser(
+        description="Tokener - Générateur de TOTP et export CSV"
+    )
+    parser.add_argument(
+        "--secret",
+        type=str,
+        default=None,
+        help="Clé secrète (ou utiliser la variable d'environnement TOKEN_SECRET)",
+    )
+    parser.add_argument(
+        "--api-url",
+        type=str,
+        default=None,
+        help="URL de l'API (ou utiliser la variable d'environnement TOKEN_API_URL)",
+    )
+
+    return parser.parse_args()
 
 
 if __name__ == "__main__":

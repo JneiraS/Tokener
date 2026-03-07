@@ -2,6 +2,7 @@ import base64
 import binascii
 import csv
 import logging
+import re
 
 import pyotp
 import requests
@@ -23,11 +24,13 @@ def normalize_secret(secret):
     except ValueError:
         pass
     try:
-        raw = base64.b64decode(s + "=" * (-len(s) % 4))
+        raw = base64.b64decode(s + "=" * (-len(s) % 4), validate=True)
         return base64.b32encode(raw).decode("utf-8")
-    except binascii.Error:
+    except (binascii.Error, ValueError):
         pass
     try:
+        if not re.fullmatch(r"[A-Za-z0-9]+", s):
+            raise ValueError
         raw = s.encode("utf-8")
         return base64.b32encode(raw).decode("utf-8")
     except Exception:

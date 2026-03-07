@@ -1,0 +1,73 @@
+import base64
+import binascii
+import csv
+import logging
+
+import pyotp
+import requests
+
+
+def normalize_secret(secret):
+    s = secret.strip().replace(" ", "")
+    try:
+        base64.b32decode(s, casefold=True)
+        missing_padding = len(s) % 8
+        if missing_padding:
+            s += "=" * (8 - missing_padding)
+        return s
+    except binascii.Error:
+        pass
+    try:
+        raw = bytes.fromhex(s)
+        return base64.b32encode(raw).decode("utf-8")
+    except ValueError:
+        pass
+    try:
+        raw = base64.b64decode(s + "=" * (-len(s) % 4))
+        return base64.b32encode(raw).decode("utf-8")
+    except binascii.Error:
+        pass
+    try:
+        raw = s.encode("utf-8")
+        return base64.b32encode(raw).decode("utf-8")
+    except Exception:
+        pass
+    raise ValueError(
+        "Clé secrète invalide : doit être en base32, hex, base64 ou ASCII."
+    )
+
+
+def generate_base32_key(secret: str) -> str:
+    key = normalize_secret(secret)
+    return key
+
+
+def request_assignments_with_totp(key, api_url) -> list:
+    totp = pyotp.TOTP(key, digits=8, digest="sha256", interval=60)
+    url = f"{api_url.rstrip('/')}/{totp.now()}/assignments"
+    try:
+        response = requests.get(url)
+        response.raise_for_status()
+        if response.text:
+            return response.json()
+        else:
+            logging.warning("Empty response")
+    except requests.RequestException as e:
+        logging.error(f"Erreur lors de la requête HTTP : {e}")
+    except ValueError as e:
+        logging.error(f"Erreur lors du décodage JSON : {e}")
+
+
+def save_assignments_to_csv(assignments, filename="assignments.csv"):
+    if not assignments:
+        logging.warning("No assignments to save.")
+        return
+    try:
+        with open(filename, mode="w", newline="") as csvfile:
+            writer = csv.writer(csvfile, delimiter=";")
+            writer.writerow(assignments[0].keys())
+            for assignment in assignments:
+                writer.writerow(assignment.values())
+        logging.info(f"Assignments saved to {filename}")
+    except (IOError, OSError) as e:
+        logging.error(f"Erreur lors de l'écriture du fichier CSV : {e}")

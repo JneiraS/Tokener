@@ -1,99 +1,57 @@
-import base64
-import binascii
-import csv
+import argparse
+import logging
+import os
 
-import pyotp
-import requests
+from dotenv import load_dotenv
 
+from tokener_utils import (
+    generate_base32_key,
+    request_assignments_with_totp,
+    save_assignments_to_csv,
+)
 
-def normalize_secret(secret):
-    """Normalise la clé secrète en base32, quelle que soit sa forme d'entrée."""
-    s = secret.strip().replace(" ", "")
-    try:
-        base64.b32decode(s, casefold=True)
-        missing_padding = len(s) % 8
-        if missing_padding:
-            s += "=" * (8 - missing_padding)
-        return s
-    except binascii.Error:
-        pass
-    try:
-        raw = bytes.fromhex(s)
-        return base64.b32encode(raw).decode("utf-8")
-    except ValueError:
-        pass
-    try:
-        raw = base64.b64decode(s + "=" * (-len(s) % 4))
-        return base64.b32encode(raw).decode("utf-8")
-    except binascii.Error:
-        pass
-    try:
-        raw = s.encode("utf-8")
-        return base64.b32encode(raw).decode("utf-8")
-    except Exception:
-        pass
-    raise ValueError(
-        "Clé secrète invalide : doit être en base32, hex, base64 ou ASCII."
-    )
+logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 
-
-def request_assignments_with_totp(key) -> list:
-    """Génère un TOTP et effectue une requête à l'API."""
-    totp = pyotp.TOTP(key, digits=8, digest="sha256", interval=60)
-
-    # effectuer une requete
-    response = requests.get(f"http://127.0.0.1:8091/{totp.now()}/assignments")
-
-    if response.status_code == 200:
-        if response.text:
-            return response.json()
-        else:
-            print("Empty response")
-    else:
-        print(f"Error: {response.status_code}")
-
-
-# creat csv file from json response
-def save_assignments_to_csv(assignments, filename="assignments.csv"):
-    """Enregistre les assignments dans un fichier CSV."""
-
-    if not assignments:
-        print("No assignments to save.")
-        return
-
-    with open(filename, mode="w", newline="") as csvfile:
-        writer = csv.writer(csvfile, delimiter=";")
-        # Write header
-        writer.writerow(assignments[0].keys())
-        # Write data rows
-        for assignment in assignments:
-            writer.writerow(assignment.values())
-    print(f"Assignments saved to {filename}")
+load_dotenv()
 
 
 def main() -> None:
-    key = generate_base32_key()
-    assignments = request_assignments_with_totp(key)
+    parser = argparse.ArgumentParser(
+        description="Tokener - Générateur de TOTP et export CSV"
+    )
+    parser.add_argument(
+        "--secret",
+        type=str,
+        default=None,
+        help="Clé secrète (ou utiliser la variable d'environnement TOKEN_SECRET)",
+    )
+    parser.add_argument(
+        "--api-url",
+        type=str,
+        default=None,
+        help="URL de l'API (ou utiliser la variable d'environnement TOKEN_API_URL)",
+    )
+    args = parser.parse_args()
+
+    secret = args.secret or os.environ.get("TOKEN_SECRET")
+    api_url = args.api_url or os.environ.get("TOKEN_API_URL")
+
+    if not secret:
+        logging.error(
+            "Erreur : clé secrète non fournie (argument --secret ou variable d'environnement TOKEN_SECRET)"
+        )
+        return
+
+    if not api_url:
+        logging.error(
+            "Erreur : URL de l'API non fournie (argument --api-url ou variable d'environnement TOKEN_API_URL)"
+        )
+        return
+
+    key = generate_base32_key(secret)
+    assignments = request_assignments_with_totp(key, api_url)
     if assignments:
         save_assignments_to_csv(assignments)
-
-
-def generate_base32_key() -> str:
-    secret = "JHTSW6W3"
-
-    # Détection automatique : si la clé n'est pas déjà base32, on la convertit
-    cleaned_secret = secret.strip().replace(" ", "").upper()
-    try:
-        base64.b32decode(cleaned_secret, casefold=True)
-        key = cleaned_secret
-        missing_padding = len(key) % 8
-        if missing_padding:
-            key += "=" * (8 - missing_padding)
-    except ValueError:
-        key = normalize_secret(secret)
-        print("Clé en base32 à utiliser :", key)
-        return key
-    return key
 
 
 if __name__ == "__main__":

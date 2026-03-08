@@ -90,7 +90,6 @@ class AssignmentService(TOTPAuthenticationHandler):
         except requests.RequestException as e:
             logging.error(f"Erreur lors de la requête HTTP : {e}")
 
-
     def handle_assignments(self, assignments: list[dict]):
         """Processus complet : soumission et récupération des affectations."""
         self.submit_assignments(assignments)

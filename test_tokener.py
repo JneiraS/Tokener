@@ -7,12 +7,12 @@ from unittest.mock import Mock, patch
 
 import requests
 
-from tokener_utils import AssignmentsApiController, TotpApiHandler
+from tokener_utils import AssignmentService, TOTPAuthenticationHandler
 
 
 class TestTokenerUtils(unittest.TestCase):
     def setUp(self):
-        self.controller = TotpApiHandler()
+        self.controller = TOTPAuthenticationHandler()
 
     def test__generate_base32_key_base32(self):
         # Already base32
@@ -54,7 +54,7 @@ class TestTokenerUtils(unittest.TestCase):
 
 class TestAssignmentsApiController(unittest.TestCase):
     def setUp(self):
-        self.controller = AssignmentsApiController("https://api.example.com")
+        self.controller = AssignmentService("https://api.example.com")
         self.controller.secret = "JBSWY3DPEHPK3PXP"
 
     def test_fetch_and_store_assignments_saves_when_data_present(self):
@@ -134,7 +134,7 @@ class TestAssignmentsApiController(unittest.TestCase):
         )
 
     def test_submit_assignments_without_url_raises(self):
-        controller = AssignmentsApiController(None)
+        controller = AssignmentService(None)
         controller.secret = "JBSWY3DPEHPK3PXP"
         with self.assertRaises(ValueError):
             controller.submit_assignments([{"agent": "John", "scope": "PO"}])
@@ -212,7 +212,7 @@ class TestAssignmentsApiController(unittest.TestCase):
         )
 
     def test_request_assignments_without_url_raises(self):
-        controller = AssignmentsApiController(None)
+        controller = AssignmentService(None)
         with self.assertRaises(ValueError):
             controller._request_assignments_with_totp("JBSWY3DPEHPK3PXP")
 

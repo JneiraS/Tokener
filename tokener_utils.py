@@ -9,7 +9,7 @@ import pyotp
 import requests
 
 
-class TotpApiHandler:
+class TOTPAuthenticationHandler:
     """Classe pour gérer les interactions API avec authentification TOTP."""
 
     def __init__(self):
@@ -53,7 +53,7 @@ class TotpApiHandler:
         )
 
 
-class AssignmentsApiController(TotpApiHandler):
+class AssignmentService(TOTPAuthenticationHandler):
     """Classe pour gérer les affectations API avec authentification TOTP."""
 
     def __init__(self, api_url: str):

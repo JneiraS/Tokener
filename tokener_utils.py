@@ -84,7 +84,7 @@ class AssignmentsApiController(TotpApiHandler):
                 response = requests.post(url, data=payload)
                 response.raise_for_status()
             logging.info("Assignments submitted successfully.")
-            
+
         except requests.RequestException as e:
             logging.error(f"Erreur lors de la requête HTTP : {e}")
 

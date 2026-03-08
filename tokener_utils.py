@@ -90,6 +90,12 @@ class AssignmentService(TOTPAuthenticationHandler):
         except requests.RequestException as e:
             logging.error(f"Erreur lors de la requête HTTP : {e}")
 
+
+    def handle_assignments(self, assignments: list[dict]):
+        """Processus complet : soumission et récupération des affectations."""
+        self.submit_assignments(assignments)
+        self.fetch_and_store_assignments()
+
     def _request_assignments_with_totp(self, key: str) -> list[dict] | None:
         """Génère un TOTP et demande les affectations à l'API."""
         totp = pyotp.TOTP(key, digits=8, digest="sha256", interval=60)

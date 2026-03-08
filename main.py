@@ -34,7 +34,7 @@ def main() -> None:
         assignment_manager.handle_assignments(assignments)
 
     except Exception as e:
-        logging.error(f"An error occurred: {e}")
+        logging.error(f"Une erreur est survenue : {e}")
 
 
 if __name__ == "__main__":

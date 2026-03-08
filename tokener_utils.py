@@ -46,7 +46,7 @@ class TOTPAuthenticationHandler:
                 raise ValueError
             raw = s.encode("utf-8")
             return base64.b32encode(raw).decode("utf-8")
-        except Exception:
+        except ValueError:
             pass
         raise ValueError(
             "Clé secrète invalide : doit être en base32, hex, base64 ou ASCII."
@@ -56,7 +56,9 @@ class TOTPAuthenticationHandler:
 class AssignmentService(TOTPAuthenticationHandler):
     """Classe pour gérer les affectations API avec authentification TOTP."""
 
-    def __init__(self, api_url: str):
+    REQUEST_TIMEOUT_SECONDS = 10
+
+    def __init__(self, api_url: str | None):
         super().__init__()
         self.api_url = api_url
 
@@ -83,9 +85,11 @@ class AssignmentService(TOTPAuthenticationHandler):
                     "scope": assignment.get("scope") or assignment.get("Scope", ""),
                     "keywords": assignment.get("keywords", ""),
                 }
-                response = requests.post(url, data=payload)
+                response = requests.post(
+                    url, data=payload, timeout=self.REQUEST_TIMEOUT_SECONDS
+                )
                 response.raise_for_status()
-            logging.info("Assignments submitted successfully.")
+            logging.info("Affectations soumises avec succès.")
 
         except requests.RequestException as e:
             logging.error(f"Erreur lors de la requête HTTP : {e}")
@@ -105,12 +109,12 @@ class AssignmentService(TOTPAuthenticationHandler):
             raise ValueError("URL de l'API non définie.")
 
         try:
-            response = requests.get(url)
+            response = requests.get(url, timeout=self.REQUEST_TIMEOUT_SECONDS)
             response.raise_for_status()
             if response.text:
                 return response.json()
             else:
-                logging.warning("Empty response")
+                logging.warning("Réponse vide")
         except requests.RequestException as e:
             logging.error(f"Erreur lors de la requête HTTP : {e}")
         except ValueError as e:
@@ -121,7 +125,7 @@ class AssignmentService(TOTPAuthenticationHandler):
     ):
         """Enregistre les affectations dans un fichier CSV."""
         if not assignments:
-            logging.warning("No assignments to save.")
+            logging.warning("Aucune affectation à enregistrer.")
             return
         try:
             with open(filename, mode="w", newline="") as csvfile:
@@ -129,6 +133,6 @@ class AssignmentService(TOTPAuthenticationHandler):
                 writer.writerow(assignments[0].keys())
                 for assignment in assignments:
                     writer.writerow(assignment.values())
-            logging.info(f"Assignments saved to {filename}")
+            logging.info(f"Affectations enregistrées dans {filename}")
         except (IOError, OSError) as e:
             logging.error(f"Erreur lors de l'écriture du fichier CSV : {e}")

@@ -16,20 +16,20 @@ class TestTokenerUtils(unittest.TestCase):
         self.controller = TOTPAuthenticationHandler()
 
     def test__generate_base32_key_base32(self):
-        # Already base32
+        # Déjà en base32
         s = "JBSWY3DPEHPK3PXP"
         self.controller.secret = s
         self.assertEqual(self.controller._generate_base32_key(), "JBSWY3DPEHPK3PXP")
 
     def test__generate_base32_key_hex(self):
-        # Hex string
+        # Chaîne hexadécimale
         s = "48656c6c6f21deadbeef"
         self.controller.secret = s
         expected = self.controller._generate_base32_key()
         self.assertEqual(self.controller._generate_base32_key(), expected)
 
     def test__generate_base32_key_ascii(self):
-        # ASCII string
+        # Chaîne ASCII
         s = "HelloTotp"
         self.controller.secret = s
         expected = self.controller._generate_base32_key()
@@ -53,9 +53,9 @@ class TestTokenerUtils(unittest.TestCase):
             self.controller._generate_base32_key()
 
     def test_secret_too_short(self):
-        self.controller.secret = "FAFE"  # 15 characters, too short
+        self.controller.secret = "FAFE"  # 4 caractères
         fixed_secret = self.controller._generate_base32_key()
-        self.assertEqual(fixed_secret, "7L7A====")  # Should be padded to 16 chars
+        self.assertEqual(fixed_secret, "7L7A====")  # Clé base32 normalisée
 
 
 class TestAssignmentService(unittest.TestCase):
@@ -123,6 +123,12 @@ class TestAssignmentService(unittest.TestCase):
             second_call.kwargs["data"],
             {"agent": "Jane", "scope": "ACCES", "keywords": "def"},
         )
+        self.assertEqual(
+            first_call.kwargs["timeout"], AssignmentService.REQUEST_TIMEOUT_SECONDS
+        )
+        self.assertEqual(
+            second_call.kwargs["timeout"], AssignmentService.REQUEST_TIMEOUT_SECONDS
+        )
 
     @patch("tokener_utils.requests.post")
     @patch("tokener_utils.pyotp.TOTP")
@@ -161,6 +167,11 @@ class TestAssignmentService(unittest.TestCase):
 
         result = self.controller._request_assignments_with_totp("JBSWY3DPEHPK3PXP")
         self.assertEqual(result, payload)
+        get_mock.assert_called_once()
+        self.assertEqual(
+            get_mock.call_args.kwargs["timeout"],
+            AssignmentService.REQUEST_TIMEOUT_SECONDS,
+        )
 
     @patch("tokener_utils.requests.get")
     @patch("tokener_utils.pyotp.TOTP")
@@ -178,7 +189,7 @@ class TestAssignmentService(unittest.TestCase):
             result = self.controller._request_assignments_with_totp("JBSWY3DPEHPK3PXP")
 
         self.assertIsNone(result)
-        self.assertTrue(any("Empty response" in message for message in logs.output))
+        self.assertTrue(any("Réponse vide" in message for message in logs.output))
 
     @patch("tokener_utils.requests.get")
     @patch("tokener_utils.pyotp.TOTP")
@@ -243,7 +254,10 @@ class TestAssignmentService(unittest.TestCase):
         with self.assertLogs(level="WARNING") as logs:
             self.controller._save_assignments_to_csv([])
         self.assertTrue(
-            any("No assignments to save." in message for message in logs.output)
+            any(
+                "Aucune affectation à enregistrer." in message
+                for message in logs.output
+            )
         )
 
     def test_save_assignments_to_csv_io_error(self):
@@ -262,10 +276,10 @@ class TestAssignmentService(unittest.TestCase):
 
 
 class TestHandleAssignments(unittest.TestCase):
-    """Tests for AssignmentService.handle_assignments method."""
+    """Tests pour la méthode AssignmentService.handle_assignments."""
 
     def setUp(self):
-        """Set up test fixtures."""
+        """Prépare les données de test."""
         self.api_url = "https://api.example.com"
         self.service = AssignmentService(self.api_url)
 
@@ -276,7 +290,7 @@ class TestHandleAssignments(unittest.TestCase):
     def test_handle_assignments_calls_submit_and_fetch(
         self, mock_submit, mock_fetch, mock_save
     ):
-        """Test that handle_assignments calls both submit and fetch methods."""
+        """Vérifie que handle_assignments appelle submit puis fetch."""
         mock_fetch.return_value = [{"agent": "test", "scope": "test_scope"}]
         assignments = [{"agent": "test", "scope": "test_scope"}]
 
@@ -292,7 +306,7 @@ class TestHandleAssignments(unittest.TestCase):
     def test_handle_assignments_order_of_execution(
         self, mock_submit, mock_fetch, mock_save
     ):
-        """Test that submit is called before fetch."""
+        """Vérifie que submit est appelé avant fetch."""
         call_order = []
         mock_submit.side_effect = lambda x: call_order.append("submit")
         mock_fetch.side_effect = lambda x: (call_order.append("fetch"), None)[1]
@@ -308,7 +322,7 @@ class TestHandleAssignments(unittest.TestCase):
     def test_handle_assignments_with_empty_list(
         self, mock_submit, mock_fetch, mock_save
     ):
-        """Test handle_assignments with empty assignments list."""
+        """Vérifie handle_assignments avec une liste d'affectations vide."""
         self.service.handle_assignments([])
 
         mock_submit.assert_called_once_with([])

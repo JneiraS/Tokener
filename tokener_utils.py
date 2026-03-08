@@ -10,13 +10,13 @@ import requests
 
 
 class TotpApiHandler:
-    """Class to manage API interactions using TOTP authentication."""
+    """Classe pour gérer les interactions API avec authentification TOTP."""
 
     def __init__(self):
         self.secret = os.environ.get("TOKEN_SECRET")
 
     def _generate_base32_key(self) -> str:
-        """Normalize the secret key to base32 format."""
+        """Normalise la clé secrète au format base32."""
 
         if self.secret is not None:
             s = self.secret.strip().replace(" ", "")
@@ -54,18 +54,20 @@ class TotpApiHandler:
 
 
 class AssignmentsApiController(TotpApiHandler):
-    """Class to manage API assignments using TOTP authentication."""
+    """Classe pour gérer les affectations API avec authentification TOTP."""
 
     def __init__(self, api_url: str):
         super().__init__()
         self.api_url = api_url
 
     def fetch_and_store_assignments(self):
+        """Récupère les affectations depuis l’API et les enregistre dans un fichier CSV."""
         key = self._generate_base32_key()
         if assignments := self._request_assignments_with_totp(key):
             self._save_assignments_to_csv(assignments)
 
     def submit_assignments(self, assignments: list[dict]):
+        """Soumet les affectations à l'API avec authentification TOTP."""
         key = self._generate_base32_key()
         totp = pyotp.TOTP(key, digits=8, digest="sha256", interval=60)
 
@@ -89,7 +91,7 @@ class AssignmentsApiController(TotpApiHandler):
             logging.error(f"Erreur lors de la requête HTTP : {e}")
 
     def _request_assignments_with_totp(self, key: str) -> list[dict] | None:
-        """Generate TOTP and request assignments from the API."""
+        """Génère un TOTP et demande les affectations à l'API."""
         totp = pyotp.TOTP(key, digits=8, digest="sha256", interval=60)
 
         if self.api_url is not None:
@@ -112,7 +114,7 @@ class AssignmentsApiController(TotpApiHandler):
     def _save_assignments_to_csv(
         self, assignments: list[dict], filename: str = "assignments.csv"
     ):
-        """Save assignments to a CSV file."""
+        """Enregistre les affectations dans un fichier CSV."""
         if not assignments:
             logging.warning("No assignments to save.")
             return

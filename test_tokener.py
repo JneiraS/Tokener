@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 
 import requests
 
+from main import csv_to_dict_list
 from tokener_utils import AssignmentService, TOTPAuthenticationHandler
 
 
@@ -55,6 +56,8 @@ class TestTokenerUtils(unittest.TestCase):
         self.controller.secret = "FAFE"  # 15 characters, too short
         fixed_secret = self.controller._generate_base32_key()
         self.assertEqual(fixed_secret, "7L7A====")  # Should be padded to 16 chars
+
+
 class TestAssignmentService(unittest.TestCase):
     def setUp(self):
         self.controller = AssignmentService("https://api.example.com")
@@ -257,6 +260,7 @@ class TestAssignmentService(unittest.TestCase):
             )
         )
 
+
 class TestHandleAssignments(unittest.TestCase):
     """Tests for AssignmentService.handle_assignments method."""
 
@@ -309,6 +313,52 @@ class TestHandleAssignments(unittest.TestCase):
 
         mock_submit.assert_called_once_with([])
         mock_fetch.assert_called_once()
+
+
+class TestCsvToDictList(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp()
+
+    def tearDown(self):
+        for file in os.listdir(self.temp_dir):
+            os.remove(os.path.join(self.temp_dir, file))
+        os.rmdir(self.temp_dir)
+
+    def test_valid_csv_file(self):
+        csv_file = os.path.join(self.temp_dir, "test.csv")
+        with open(csv_file, "w") as f:
+            f.write("name;age\nJohn;30\nJane;25")
+
+        result = csv_to_dict_list(csv_file)
+
+        self.assertEqual(len(result), 2)
+        self.assertEqual(result[0]["name"], "John")
+        self.assertEqual(result[0]["age"], "30")
+
+    def test_empty_csv_file(self):
+        csv_file = os.path.join(self.temp_dir, "empty.csv")
+        with open(csv_file, "w") as f:
+            f.write("name;age")
+
+        result = csv_to_dict_list(csv_file)
+
+        self.assertEqual(result, [])
+
+    def test_nonexistent_file(self):
+        result = csv_to_dict_list("nonexistent.csv")
+
+        self.assertEqual(result, [])
+
+    def test_csv_with_special_characters(self):
+        csv_file = os.path.join(self.temp_dir, "special.csv")
+        with open(csv_file, "w", encoding="utf-8") as f:
+            f.write("name;description\nProjet;Données spéciales à tester")
+
+        result = csv_to_dict_list(csv_file)
+
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["name"], "Projet")
+        self.assertEqual(result[0]["description"], "Données spéciales à tester")
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ import pyotp
 import requests
 
 
-class ApiManager:
+class TotpApiHandler:
     """Class to manage API interactions using TOTP authentication."""
 
     def __init__(self):
@@ -53,14 +53,14 @@ class ApiManager:
         )
 
 
-class ApiAssignmentManager(ApiManager):
+class AssignmentsApiController(TotpApiHandler):
     """Class to manage API assignments using TOTP authentication."""
 
     def __init__(self, api_url: str):
         super().__init__()
         self.api_url = api_url
 
-    def process_api_assignments(self):
+    def fetch_and_store_assignments(self):
         key = self._generate_base32_key()
         if assignments := self._request_assignments_with_totp(key):
             self._save_assignments_to_csv(assignments)

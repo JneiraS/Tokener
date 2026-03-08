@@ -51,7 +51,10 @@ class TestTokenerUtils(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.controller._generate_base32_key()
 
-
+    def test_secret_too_short(self):
+        self.controller.secret = "FAFE"  # 15 characters, too short
+        fixed_secret = self.controller._generate_base32_key()
+        self.assertEqual(fixed_secret, "7L7A====")  # Should be padded to 16 chars
 class TestAssignmentService(unittest.TestCase):
     def setUp(self):
         self.controller = AssignmentService("https://api.example.com")
@@ -253,6 +256,59 @@ class TestAssignmentService(unittest.TestCase):
                 for message in logs.output
             )
         )
+
+class TestHandleAssignments(unittest.TestCase):
+    """Tests for AssignmentService.handle_assignments method."""
+
+    def setUp(self):
+        """Set up test fixtures."""
+        self.api_url = "https://api.example.com"
+        self.service = AssignmentService(self.api_url)
+
+    @patch.dict("os.environ", {"TOKEN_SECRET": "JBSWY3DPEBLW64TMMQ======="})
+    @patch.object(AssignmentService, "_save_assignments_to_csv")
+    @patch.object(AssignmentService, "_request_assignments_with_totp")
+    @patch.object(AssignmentService, "submit_assignments")
+    def test_handle_assignments_calls_submit_and_fetch(
+        self, mock_submit, mock_fetch, mock_save
+    ):
+        """Test that handle_assignments calls both submit and fetch methods."""
+        mock_fetch.return_value = [{"agent": "test", "scope": "test_scope"}]
+        assignments = [{"agent": "test", "scope": "test_scope"}]
+
+        self.service.handle_assignments(assignments)
+
+        mock_submit.assert_called_once_with(assignments)
+        mock_fetch.assert_called_once()
+
+    @patch.dict("os.environ", {"TOKEN_SECRET": "JBSWY3DPEBLW64TMMQ======="})
+    @patch.object(AssignmentService, "_save_assignments_to_csv")
+    @patch.object(AssignmentService, "_request_assignments_with_totp")
+    @patch.object(AssignmentService, "submit_assignments")
+    def test_handle_assignments_order_of_execution(
+        self, mock_submit, mock_fetch, mock_save
+    ):
+        """Test that submit is called before fetch."""
+        call_order = []
+        mock_submit.side_effect = lambda x: call_order.append("submit")
+        mock_fetch.side_effect = lambda x: (call_order.append("fetch"), None)[1]
+
+        self.service.handle_assignments([])
+
+        self.assertEqual(call_order, ["submit", "fetch"])
+
+    @patch.dict("os.environ", {"TOKEN_SECRET": "JBSWY3DPEBLW64TMMQ======="})
+    @patch.object(AssignmentService, "_save_assignments_to_csv")
+    @patch.object(AssignmentService, "_request_assignments_with_totp")
+    @patch.object(AssignmentService, "submit_assignments")
+    def test_handle_assignments_with_empty_list(
+        self, mock_submit, mock_fetch, mock_save
+    ):
+        """Test handle_assignments with empty assignments list."""
+        self.service.handle_assignments([])
+
+        mock_submit.assert_called_once_with([])
+        mock_fetch.assert_called_once()
 
 
 if __name__ == "__main__":

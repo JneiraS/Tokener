@@ -9,19 +9,13 @@ import pyotp
 import requests
 
 
-class ApiAssignmentManager:
-    """Class to manage API assignments using TOTP authentication."""
+class ApiManager:
+    """Class to manage API interactions using TOTP authentication."""
 
     def __init__(self):
         self.secret = os.environ.get("TOKEN_SECRET")
-        self.api_url = os.environ.get("TOKEN_API_URL")
 
-    def process_api_assignments(self):
-        key = self.generate_base32_key()
-        if assignments := self.request_assignments_with_totp(key):
-            self.save_assignments_to_csv(assignments)
-
-    def normalize_secret(self) -> str:
+    def _generate_base32_key(self) -> str:
         """Normalize the secret key to base32 format."""
 
         if self.secret is not None:
@@ -58,12 +52,20 @@ class ApiAssignmentManager:
             "Clé secrète invalide : doit être en base32, hex, base64 ou ASCII."
         )
 
-    def generate_base32_key(self) -> str:
-        """Normalize the secret and return a base32-encoded key."""
-        key = self.normalize_secret()
-        return key
 
-    def request_assignments_with_totp(self, key: str) -> list[dict] | None:
+class ApiAssignmentManager(ApiManager):
+    """Class to manage API assignments using TOTP authentication."""
+
+    def __init__(self, api_url: str):
+        super().__init__()
+        self.api_url = api_url
+
+    def process_api_assignments(self):
+        key = self._generate_base32_key()
+        if assignments := self._request_assignments_with_totp(key):
+            self._save_assignments_to_csv(assignments)
+
+    def _request_assignments_with_totp(self, key: str) -> list[dict] | None:
         """Generate TOTP and request assignments from the API."""
         totp = pyotp.TOTP(key, digits=8, digest="sha256", interval=60)
 
@@ -84,7 +86,7 @@ class ApiAssignmentManager:
         except ValueError as e:
             logging.error(f"Erreur lors du décodage JSON : {e}")
 
-    def save_assignments_to_csv(
+    def _save_assignments_to_csv(
         self, assignments: list[dict], filename: str = "assignments.csv"
     ):
         """Save assignments to a CSV file."""

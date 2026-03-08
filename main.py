@@ -1,4 +1,6 @@
 import logging
+import os
+
 
 from dotenv import load_dotenv
 
@@ -12,8 +14,9 @@ load_dotenv()
 
 
 def main() -> None:
+    url = os.environ.get("TOKEN_API_URL", "")
     try:
-        assignment_processor = ApiAssignmentManager()
+        assignment_processor = ApiAssignmentManager(url)
         assignment_processor.process_api_assignments()
     except Exception as e:
         logging.error(f"An error occurred: {e}")

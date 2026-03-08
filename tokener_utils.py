@@ -11,6 +11,7 @@ import requests
 
 class ApiAssignmentManager:
     """Class to manage API assignments using TOTP authentication."""
+
     def __init__(self):
         self.secret = os.environ.get("TOKEN_SECRET")
         self.api_url = os.environ.get("TOKEN_API_URL")
@@ -20,9 +21,14 @@ class ApiAssignmentManager:
         if assignments := self.request_assignments_with_totp(key):
             self.save_assignments_to_csv(assignments)
 
-    def normalize_secret(self):
+    def normalize_secret(self) -> str:
         """Normalize the secret key to base32 format."""
-        s = self.secret.strip().replace(" ", "")
+
+        if self.secret is not None:
+            s = self.secret.strip().replace(" ", "")
+        else:
+            raise ValueError("Clé secrète non définie.")
+
         try:
             base64.b32decode(s, casefold=True)
             missing_padding = len(s) % 8
@@ -57,10 +63,15 @@ class ApiAssignmentManager:
         key = self.normalize_secret()
         return key
 
-    def request_assignments_with_totp(self, key) -> list:
+    def request_assignments_with_totp(self, key: str) -> list[dict] | None:
         """Generate TOTP and request assignments from the API."""
         totp = pyotp.TOTP(key, digits=8, digest="sha256", interval=60)
-        url = f"{self.api_url.rstrip('/')}/{totp.now()}/assignments"
+
+        if self.api_url is not None:
+            url = f"{self.api_url.rstrip('/')}/{totp.now()}/assignments"
+        else:
+            raise ValueError("URL de l'API non définie.")
+
         try:
             response = requests.get(url)
             response.raise_for_status()
@@ -73,7 +84,9 @@ class ApiAssignmentManager:
         except ValueError as e:
             logging.error(f"Erreur lors du décodage JSON : {e}")
 
-    def save_assignments_to_csv(self, assignments, filename="assignments.csv"):
+    def save_assignments_to_csv(
+        self, assignments: list[dict], filename: str = "assignments.csv"
+    ):
         """Save assignments to a CSV file."""
         if not assignments:
             logging.warning("No assignments to save.")

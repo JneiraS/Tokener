@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 import requests
 
 from main import csv_to_dict_list
-from tokener_utils import AssignmentService, TOTPAuthenticationHandler
+from totp_assignment_service import AssignmentService, TOTPAuthenticationHandler
 
 
 class TestTokenerUtils(unittest.TestCase):
@@ -90,8 +90,8 @@ class TestAssignmentService(unittest.TestCase):
         request_mock.assert_called_once()
         save_mock.assert_not_called()
 
-    @patch("tokener_utils.requests.post")
-    @patch("tokener_utils.pyotp.TOTP")
+    @patch("totp_assignment_service.requests.post")
+    @patch("totp_assignment_service.pyotp.TOTP")
     def test_submit_assignments_success(self, totp_cls_mock, post_mock):
         totp_mock = Mock()
         totp_mock.now.return_value = "12345678"
@@ -130,8 +130,8 @@ class TestAssignmentService(unittest.TestCase):
             second_call.kwargs["timeout"], AssignmentService.REQUEST_TIMEOUT_SECONDS
         )
 
-    @patch("tokener_utils.requests.post")
-    @patch("tokener_utils.pyotp.TOTP")
+    @patch("totp_assignment_service.requests.post")
+    @patch("totp_assignment_service.pyotp.TOTP")
     def test_submit_assignments_request_exception(self, totp_cls_mock, post_mock):
         totp_mock = Mock()
         totp_mock.now.return_value = "12345678"
@@ -151,8 +151,8 @@ class TestAssignmentService(unittest.TestCase):
         with self.assertRaises(ValueError):
             controller.submit_assignments([{"agent": "John", "scope": "PO"}])
 
-    @patch("tokener_utils.requests.get")
-    @patch("tokener_utils.pyotp.TOTP")
+    @patch("totp_assignment_service.requests.get")
+    @patch("totp_assignment_service.pyotp.TOTP")
     def test_request_assignments_success(self, totp_cls_mock, get_mock):
         totp_mock = Mock()
         totp_mock.now.return_value = "12345678"
@@ -173,8 +173,8 @@ class TestAssignmentService(unittest.TestCase):
             AssignmentService.REQUEST_TIMEOUT_SECONDS,
         )
 
-    @patch("tokener_utils.requests.get")
-    @patch("tokener_utils.pyotp.TOTP")
+    @patch("totp_assignment_service.requests.get")
+    @patch("totp_assignment_service.pyotp.TOTP")
     def test_request_assignments_empty_response(self, totp_cls_mock, get_mock):
         totp_mock = Mock()
         totp_mock.now.return_value = "12345678"
@@ -191,8 +191,8 @@ class TestAssignmentService(unittest.TestCase):
         self.assertIsNone(result)
         self.assertTrue(any("Réponse vide" in message for message in logs.output))
 
-    @patch("tokener_utils.requests.get")
-    @patch("tokener_utils.pyotp.TOTP")
+    @patch("totp_assignment_service.requests.get")
+    @patch("totp_assignment_service.pyotp.TOTP")
     def test_request_assignments_invalid_json(self, totp_cls_mock, get_mock):
         totp_mock = Mock()
         totp_mock.now.return_value = "12345678"
@@ -212,8 +212,8 @@ class TestAssignmentService(unittest.TestCase):
             any("Erreur lors du décodage JSON" in message for message in logs.output)
         )
 
-    @patch("tokener_utils.requests.get")
-    @patch("tokener_utils.pyotp.TOTP")
+    @patch("totp_assignment_service.requests.get")
+    @patch("totp_assignment_service.pyotp.TOTP")
     def test_request_assignments_request_exception(self, totp_cls_mock, get_mock):
         totp_mock = Mock()
         totp_mock.now.return_value = "12345678"

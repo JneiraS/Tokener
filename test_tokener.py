@@ -1,6 +1,13 @@
+import base64
+import csv
+import os
+import tempfile
 import unittest
+from unittest.mock import Mock, patch
 
-from tokener_utils import TotpApiHandler
+import requests
+
+from tokener_utils import AssignmentsApiController, TotpApiHandler
 
 
 class TestTokenerUtils(unittest.TestCase):
@@ -28,19 +35,224 @@ class TestTokenerUtils(unittest.TestCase):
         self.assertEqual(self.controller._generate_base32_key(), expected)
 
     def test__generate_base32_key_base64(self):
-        # Base64 string
-        import base64
-
         raw = b"HelloTotp"
         s = base64.b64encode(raw).decode()
         self.controller.secret = s
         expected = self.controller._generate_base32_key()
         self.assertEqual(self.controller._generate_base32_key(), expected)
 
+    def test_missing_secret(self):
+        self.controller.secret = None
+        with self.assertRaises(ValueError):
+            self.controller._generate_base32_key()
+
     def test_invalid_secret(self):
         self.controller.secret = "!!!notavalidkey!!!"
         with self.assertRaises(ValueError):
             self.controller._generate_base32_key()
+
+
+class TestAssignmentsApiController(unittest.TestCase):
+    def setUp(self):
+        self.controller = AssignmentsApiController("https://api.example.com")
+        self.controller.secret = "JBSWY3DPEHPK3PXP"
+
+    def test_fetch_and_store_assignments_saves_when_data_present(self):
+        assignments = [{"agent": "A", "scope": "S", "keywords": "K"}]
+        with (
+            patch.object(
+                self.controller,
+                "_request_assignments_with_totp",
+                return_value=assignments,
+            ) as request_mock,
+            patch.object(self.controller, "_save_assignments_to_csv") as save_mock,
+        ):
+            self.controller.fetch_and_store_assignments()
+
+        request_mock.assert_called_once()
+        save_mock.assert_called_once_with(assignments)
+
+    def test_fetch_and_store_assignments_does_not_save_when_empty(self):
+        with (
+            patch.object(
+                self.controller, "_request_assignments_with_totp", return_value=[]
+            ) as request_mock,
+            patch.object(self.controller, "_save_assignments_to_csv") as save_mock,
+        ):
+            self.controller.fetch_and_store_assignments()
+
+        request_mock.assert_called_once()
+        save_mock.assert_not_called()
+
+    @patch("tokener_utils.requests.post")
+    @patch("tokener_utils.pyotp.TOTP")
+    def test_submit_assignments_success(self, totp_cls_mock, post_mock):
+        totp_mock = Mock()
+        totp_mock.now.return_value = "12345678"
+        totp_cls_mock.return_value = totp_mock
+
+        response_mock = Mock()
+        response_mock.raise_for_status.return_value = None
+        post_mock.return_value = response_mock
+
+        assignments = [
+            {"agent": "John", "scope": "PO", "keywords": "abc"},
+            {"Agent": "Jane", "Scope": "ACCES", "keywords": "def"},
+        ]
+
+        self.controller.submit_assignments(assignments)
+
+        self.assertEqual(post_mock.call_count, 2)
+        first_call = post_mock.call_args_list[0]
+        second_call = post_mock.call_args_list[1]
+        self.assertIn(
+            "/12345678/add",
+            first_call.kwargs["data"] is not None and first_call.args[0],
+        )
+        self.assertEqual(
+            first_call.kwargs["data"],
+            {"agent": "John", "scope": "PO", "keywords": "abc"},
+        )
+        self.assertEqual(
+            second_call.kwargs["data"],
+            {"agent": "Jane", "scope": "ACCES", "keywords": "def"},
+        )
+
+    @patch("tokener_utils.requests.post")
+    @patch("tokener_utils.pyotp.TOTP")
+    def test_submit_assignments_request_exception(self, totp_cls_mock, post_mock):
+        totp_mock = Mock()
+        totp_mock.now.return_value = "12345678"
+        totp_cls_mock.return_value = totp_mock
+        post_mock.side_effect = requests.RequestException("boom")
+
+        with self.assertLogs(level="ERROR") as logs:
+            self.controller.submit_assignments([{"agent": "John", "scope": "PO"}])
+
+        self.assertTrue(
+            any("Erreur lors de la requête HTTP" in message for message in logs.output)
+        )
+
+    def test_submit_assignments_without_url_raises(self):
+        controller = AssignmentsApiController(None)
+        controller.secret = "JBSWY3DPEHPK3PXP"
+        with self.assertRaises(ValueError):
+            controller.submit_assignments([{"agent": "John", "scope": "PO"}])
+
+    @patch("tokener_utils.requests.get")
+    @patch("tokener_utils.pyotp.TOTP")
+    def test_request_assignments_success(self, totp_cls_mock, get_mock):
+        totp_mock = Mock()
+        totp_mock.now.return_value = "12345678"
+        totp_cls_mock.return_value = totp_mock
+
+        payload = [{"agent": "John", "scope": "PO", "keywords": "abc"}]
+        response_mock = Mock()
+        response_mock.raise_for_status.return_value = None
+        response_mock.text = "non-empty"
+        response_mock.json.return_value = payload
+        get_mock.return_value = response_mock
+
+        result = self.controller._request_assignments_with_totp("JBSWY3DPEHPK3PXP")
+        self.assertEqual(result, payload)
+
+    @patch("tokener_utils.requests.get")
+    @patch("tokener_utils.pyotp.TOTP")
+    def test_request_assignments_empty_response(self, totp_cls_mock, get_mock):
+        totp_mock = Mock()
+        totp_mock.now.return_value = "12345678"
+        totp_cls_mock.return_value = totp_mock
+
+        response_mock = Mock()
+        response_mock.raise_for_status.return_value = None
+        response_mock.text = ""
+        get_mock.return_value = response_mock
+
+        with self.assertLogs(level="WARNING") as logs:
+            result = self.controller._request_assignments_with_totp("JBSWY3DPEHPK3PXP")
+
+        self.assertIsNone(result)
+        self.assertTrue(any("Empty response" in message for message in logs.output))
+
+    @patch("tokener_utils.requests.get")
+    @patch("tokener_utils.pyotp.TOTP")
+    def test_request_assignments_invalid_json(self, totp_cls_mock, get_mock):
+        totp_mock = Mock()
+        totp_mock.now.return_value = "12345678"
+        totp_cls_mock.return_value = totp_mock
+
+        response_mock = Mock()
+        response_mock.raise_for_status.return_value = None
+        response_mock.text = "non-empty"
+        response_mock.json.side_effect = ValueError("json decode")
+        get_mock.return_value = response_mock
+
+        with self.assertLogs(level="ERROR") as logs:
+            result = self.controller._request_assignments_with_totp("JBSWY3DPEHPK3PXP")
+
+        self.assertIsNone(result)
+        self.assertTrue(
+            any("Erreur lors du décodage JSON" in message for message in logs.output)
+        )
+
+    @patch("tokener_utils.requests.get")
+    @patch("tokener_utils.pyotp.TOTP")
+    def test_request_assignments_request_exception(self, totp_cls_mock, get_mock):
+        totp_mock = Mock()
+        totp_mock.now.return_value = "12345678"
+        totp_cls_mock.return_value = totp_mock
+        get_mock.side_effect = requests.RequestException("down")
+
+        with self.assertLogs(level="ERROR") as logs:
+            result = self.controller._request_assignments_with_totp("JBSWY3DPEHPK3PXP")
+
+        self.assertIsNone(result)
+        self.assertTrue(
+            any("Erreur lors de la requête HTTP" in message for message in logs.output)
+        )
+
+    def test_request_assignments_without_url_raises(self):
+        controller = AssignmentsApiController(None)
+        with self.assertRaises(ValueError):
+            controller._request_assignments_with_totp("JBSWY3DPEHPK3PXP")
+
+    def test_save_assignments_to_csv(self):
+        assignments = [{"agent": "John", "scope": "PO", "keywords": "abc"}]
+
+        with tempfile.NamedTemporaryFile(delete=False) as tmp:
+            filename = tmp.name
+        try:
+            self.controller._save_assignments_to_csv(assignments, filename=filename)
+
+            with open(filename, newline="") as csvfile:
+                rows = list(csv.reader(csvfile, delimiter=";"))
+
+            self.assertEqual(rows[0], ["agent", "scope", "keywords"])
+            self.assertEqual(rows[1], ["John", "PO", "abc"])
+        finally:
+            if os.path.exists(filename):
+                os.remove(filename)
+
+    def test_save_assignments_to_csv_no_assignments(self):
+        with self.assertLogs(level="WARNING") as logs:
+            self.controller._save_assignments_to_csv([])
+        self.assertTrue(
+            any("No assignments to save." in message for message in logs.output)
+        )
+
+    def test_save_assignments_to_csv_io_error(self):
+        assignments = [{"agent": "John", "scope": "PO", "keywords": "abc"}]
+        with patch("builtins.open", side_effect=OSError("cannot write")):
+            with self.assertLogs(level="ERROR") as logs:
+                self.controller._save_assignments_to_csv(
+                    assignments, filename="out.csv"
+                )
+        self.assertTrue(
+            any(
+                "Erreur lors de l'écriture du fichier CSV" in message
+                for message in logs.output
+            )
+        )
 
 
 if __name__ == "__main__":

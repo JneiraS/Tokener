@@ -52,7 +52,7 @@ class TestTokenerUtils(unittest.TestCase):
             self.controller._generate_base32_key()
 
 
-class TestAssignmentsApiController(unittest.TestCase):
+class TestAssignmentService(unittest.TestCase):
     def setUp(self):
         self.controller = AssignmentService("https://api.example.com")
         self.controller.secret = "JBSWY3DPEHPK3PXP"

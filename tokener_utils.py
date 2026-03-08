@@ -65,6 +65,29 @@ class AssignmentsApiController(TotpApiHandler):
         if assignments := self._request_assignments_with_totp(key):
             self._save_assignments_to_csv(assignments)
 
+    def submit_assignments(self, assignments: list[dict]):
+        key = self._generate_base32_key()
+        totp = pyotp.TOTP(key, digits=8, digest="sha256", interval=60)
+
+        if self.api_url is not None:
+            url = f"{self.api_url.rstrip('/')}/{totp.now()}/add"
+        else:
+            raise ValueError("URL de l'API non définie.")
+
+        try:
+            for assignment in assignments:
+                payload = {
+                    "agent": assignment.get("agent") or assignment.get("Agent", ""),
+                    "scope": assignment.get("scope") or assignment.get("Scope", ""),
+                    "keywords": assignment.get("keywords", ""),
+                }
+                response = requests.post(url, data=payload)
+                response.raise_for_status()
+            logging.info("Assignments submitted successfully.")
+            
+        except requests.RequestException as e:
+            logging.error(f"Erreur lors de la requête HTTP : {e}")
+
     def _request_assignments_with_totp(self, key: str) -> list[dict] | None:
         """Generate TOTP and request assignments from the API."""
         totp = pyotp.TOTP(key, digits=8, digest="sha256", interval=60)

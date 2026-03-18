@@ -1,4 +1,3 @@
-import csv
 import logging
 import os
 
@@ -12,26 +11,17 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 
 load_dotenv()
 
-ASSIGNMENTS_CSV_PATH = "assignments.csv"
-
-
-def csv_to_dict_list(filename: str) -> list[dict]:
-    """Convertit un fichier CSV en une liste de dictionnaires."""
-    try:
-        with open(filename, mode="r", newline="") as csvfile:
-            reader = csv.DictReader(csvfile, delimiter=";")
-            return [row for row in reader]
-    except (IOError, OSError) as e:
-        logging.error(f"Erreur lors de la lecture du fichier CSV : {e}")
-        return []
-
 
 def main() -> None:
-    url = os.environ.get("API_URL", "")
+    url = os.environ.get("API_URL") or os.environ.get("TOKEN_API_URL")
     try:
         assignment_manager = AssignmentService(url)
-        assignments = assignment_manager.fetch_and_store_assignments()
-        assignment_manager.update_assignments(assignments, "PO", "new_agent")
+        assignments = assignment_manager.fetch_assignments()
+        assignment_manager.submit_assignments(
+            assignments,
+            scope="PO",
+            new_agent="Mattis LAZANO",
+        )
 
     except Exception as e:
         logging.error(f"Une erreur est survenue : {e}")

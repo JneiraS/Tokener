@@ -61,28 +61,33 @@ class AssignmentService(TOTPAuthenticationHandler):
         super().__init__()
         self.api_url = api_url
 
-    def fetch_and_store_assignments(self) -> list[dict] | None:
-        """Récupère les affectations depuis l’API et les enregistre dans un fichier CSV."""
+    def fetch_assignments(self) -> list[dict]:
+        """Récupère les affectations depuis l’API."""
         key = self._generate_base32_key()
-        if assignments := self._request_assignments_with_totp(key):
-            return assignments
+        return self._request_assignments_with_totp(key) or []
 
-    def update_assignments(self, assignments: list[dict], scope: str, new_agent: str):
-        """Met à jour les affectations et les soumet une seule fois."""
-        self.submit_assignments(assignments, scope=scope, new_agent=new_agent)
+    def fetch_and_store_assignments(self) -> list[dict]:
+        """Compatibilité: alias de récupération des affectations."""
+        return self.fetch_assignments()
 
     def submit_assignments(
         self,
         assignments: list[dict],
         scope: str | None = None,
         new_agent: str | None = None,
-    ):
+    ) -> None:
         """Soumet les affectations à l'API avec authentification TOTP."""
+        if not assignments:
+            logging.warning("Aucune affectation à soumettre.")
+            return
+
         if scope is not None and new_agent is not None:
             assignments = self._update_agent_scope(assignments, scope, new_agent)
 
         assignments = self._deduplicate_assignments(assignments)
-
+        if not assignments:
+            logging.warning("Aucune affectation à soumettre après déduplication.")
+            return
 
         key = self._generate_base32_key()
         totp = pyotp.TOTP(key, digits=8, digest="sha256", interval=60)
@@ -91,7 +96,6 @@ class AssignmentService(TOTPAuthenticationHandler):
             url = f"{self.api_url.rstrip('/')}/{totp.now()}/add"
         else:
             raise ValueError("URL de l'API non définie.")
-
 
         logging.info(
             "Payload final envoyé (%s éléments): %s", len(assignments), assignments

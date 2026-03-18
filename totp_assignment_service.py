@@ -52,18 +52,18 @@ class TOTPAuthenticationHandler:
         )
 
 
-class AssignmentService(TOTPAuthenticationHandler):
+class AssignmentService():
     """Classe pour gérer les affectations API avec authentification TOTP."""
 
     REQUEST_TIMEOUT_SECONDS = 10
 
     def __init__(self, api_url: str | None):
-        super().__init__()
         self.api_url = api_url
+        self.auth_handler = TOTPAuthenticationHandler()
 
     def fetch_assignments(self) -> list[dict]:
         """Récupère les affectations depuis l’API."""
-        key = self._generate_base32_key()
+        key = self.auth_handler._generate_base32_key()
         return self._request_assignments_with_totp(key) or []
 
     def fetch_and_store_assignments(self) -> list[dict]:
@@ -89,7 +89,7 @@ class AssignmentService(TOTPAuthenticationHandler):
             logging.warning("Aucune affectation à soumettre après déduplication.")
             return
 
-        key = self._generate_base32_key()
+        key = self.auth_handler._generate_base32_key()
         totp = pyotp.TOTP(key, digits=8, digest="sha256", interval=60)
 
         if self.api_url:

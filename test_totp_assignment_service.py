@@ -375,5 +375,14 @@ class TestCsvToDictList(unittest.TestCase):
         self.assertEqual(result[0]["description"], "Données spéciales à tester")
 
 
+class TestUpdateAgentScope(unittest.TestCase):
+    def test_update_agent_scope_valid(self):
+        assignment = [{'agent': 'Lionel AMAUDRU', 'keywords': 'acces/access/accès/collaboration/no action possible/Concession', 'scope': 'ACCES'}, {'agent': 'Matthis LOZANO', 'keywords': 'PO/quantity/forecasts/VMI/material/DA/ASN/shipped/ZMLC', 'scope': 'PO'}]
+        expected = [{'agent': 'Lionel AMAUDRU', 'keywords': 'acces/access/accès/collaboration/no action possible/Concession', 'scope': 'ACCES'}, {'agent': 'Alice', 'keywords': 'PO/quantity/forecasts/VMI/material/DA/ASN/shipped/ZMLC', 'scope': 'PO'}]
+        self.assertEqual(
+            AssignmentService._update_agent_scope(assignment, "PO","Alice"), expected
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

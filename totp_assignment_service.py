@@ -1,6 +1,5 @@
 import base64
 import binascii
-import csv
 import logging
 import os
 import re
@@ -62,22 +61,41 @@ class AssignmentService(TOTPAuthenticationHandler):
         super().__init__()
         self.api_url = api_url
 
-    def fetch_and_store_assignments(self):
+    def fetch_and_store_assignments(self) -> list[dict] | None:
         """Récupère les affectations depuis l’API et les enregistre dans un fichier CSV."""
         key = self._generate_base32_key()
         if assignments := self._request_assignments_with_totp(key):
-            self._save_assignments_to_csv(assignments)
+            return assignments
 
-    def submit_assignments(self, assignments: list[dict]):
+    def update_assignments(self, assignments: list[dict], scope: str, new_agent: str):
+        """Met à jour les affectations et les soumet une seule fois."""
+        self.submit_assignments(assignments, scope=scope, new_agent=new_agent)
+
+    def submit_assignments(
+        self,
+        assignments: list[dict],
+        scope: str | None = None,
+        new_agent: str | None = None,
+    ):
         """Soumet les affectations à l'API avec authentification TOTP."""
+        if scope is not None and new_agent is not None:
+            assignments = self._update_agent_scope(assignments, scope, new_agent)
+
+        assignments = self._deduplicate_assignments(assignments)
+
+
         key = self._generate_base32_key()
         totp = pyotp.TOTP(key, digits=8, digest="sha256", interval=60)
 
-        if self.api_url is not None:
+        if self.api_url:
             url = f"{self.api_url.rstrip('/')}/{totp.now()}/add"
         else:
             raise ValueError("URL de l'API non définie.")
 
+
+        logging.info(
+            "Payload final envoyé (%s éléments): %s", len(assignments), assignments
+        )
         try:
             for assignment in assignments:
                 payload = {
@@ -90,14 +108,8 @@ class AssignmentService(TOTPAuthenticationHandler):
                 )
                 response.raise_for_status()
             logging.info("Affectations soumises avec succès.")
-
         except requests.RequestException as e:
             logging.error(f"Erreur lors de la requête HTTP : {e}")
-
-    def handle_assignments(self, assignments: list[dict]):
-        """Processus complet : soumission et récupération des affectations."""
-        self.submit_assignments(assignments)
-        self.fetch_and_store_assignments()
 
     def _request_assignments_with_totp(self, key: str) -> list[dict] | None:
         """Génère un TOTP et demande les affectations à l'API."""
@@ -120,19 +132,41 @@ class AssignmentService(TOTPAuthenticationHandler):
         except ValueError as e:
             logging.error(f"Erreur lors du décodage JSON : {e}")
 
-    def _save_assignments_to_csv(
-        self, assignments: list[dict], filename: str = "assignments.csv"
-    ):
-        """Enregistre les affectations dans un fichier CSV."""
-        if not assignments:
-            logging.warning("Aucune affectation à enregistrer.")
-            return
-        try:
-            with open(filename, mode="w", newline="") as csvfile:
-                writer = csv.writer(csvfile, delimiter=";")
-                writer.writerow(assignments[0].keys())
-                for assignment in assignments:
-                    writer.writerow(assignment.values())
-            logging.info(f"Affectations enregistrées dans {filename}")
-        except (IOError, OSError) as e:
-            logging.error(f"Erreur lors de l'écriture du fichier CSV : {e}")
+    @staticmethod
+    def _deduplicate_assignments(assignments: list[dict]) -> list[dict]:
+        """Supprime les doublons par (scope, keywords) en gardant la dernière occurrence."""
+        dedup: dict[tuple[str, str], dict] = {}
+
+        for assignment in assignments:
+            normalized = {
+                "agent": assignment.get("agent") or assignment.get("Agent", ""),
+                "scope": assignment.get("scope") or assignment.get("Scope", ""),
+                "keywords": assignment.get("keywords", ""),
+            }
+            key = (
+                normalized["scope"].strip().casefold(),
+                normalized["keywords"].strip().casefold(),
+            )
+            dedup[key] = normalized
+
+        return list(dedup.values())
+
+    @staticmethod
+    def _update_agent_scope(
+        assignments: list[dict], scope: str, new_agent: str
+    ) -> list[dict]:
+        """Met à jour l'agent pour un scope donné puis supprime les doublons."""
+        target_scope = scope.strip().casefold()
+        updated: list[dict] = []
+
+        for assignment in assignments:
+            normalized = {
+                "agent": assignment.get("agent") or assignment.get("Agent", ""),
+                "scope": assignment.get("scope") or assignment.get("Scope", ""),
+                "keywords": assignment.get("keywords", ""),
+            }
+            if normalized["scope"].strip().casefold() == target_scope:
+                normalized["agent"] = new_agent
+            updated.append(normalized)
+
+        return AssignmentService._deduplicate_assignments(updated)

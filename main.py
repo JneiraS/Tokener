@@ -27,11 +27,11 @@ def csv_to_dict_list(filename: str) -> list[dict]:
 
 
 def main() -> None:
-    url = os.environ.get("TOKEN_API_URL", "")
+    url = os.environ.get("API_URL", "")
     try:
         assignment_manager = AssignmentService(url)
-        assignments = csv_to_dict_list(ASSIGNMENTS_CSV_PATH)
-        assignment_manager.handle_assignments(assignments)
+        assignments = assignment_manager.fetch_and_store_assignments()
+        assignment_manager.update_assignments(assignments, "PO", "new_agent")
 
     except Exception as e:
         logging.error(f"Une erreur est survenue : {e}")

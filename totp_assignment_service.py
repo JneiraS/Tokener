@@ -1,5 +1,6 @@
 import base64
 import binascii
+import hashlib
 import logging
 import os
 import re
@@ -30,16 +31,19 @@ class TOTPAuthenticationHandler:
             return s
         except binascii.Error:
             pass
+
         try:
             raw = bytes.fromhex(s)
             return base64.b32encode(raw).decode("utf-8")
         except ValueError:
             pass
+
         try:
             raw = base64.b64decode(s + "=" * (-len(s) % 4), validate=True)
             return base64.b32encode(raw).decode("utf-8")
         except (binascii.Error, ValueError):
             pass
+
         try:
             if not re.fullmatch(r"[A-Za-z0-9]+", s):
                 raise ValueError
@@ -47,12 +51,13 @@ class TOTPAuthenticationHandler:
             return base64.b32encode(raw).decode("utf-8")
         except ValueError:
             pass
+
         raise ValueError(
             "Clé secrète invalide : doit être en base32, hex, base64 ou ASCII."
         )
 
 
-class AssignmentService():
+class AssignmentService:
     """Classe pour gérer les affectations API avec authentification TOTP."""
 
     REQUEST_TIMEOUT_SECONDS = 10
@@ -90,16 +95,16 @@ class AssignmentService():
             return
 
         key = self.auth_handler._generate_base32_key()
-        totp = pyotp.TOTP(key, digits=8, digest="sha256", interval=60)
 
         if self.api_url:
-            url = f"{self.api_url.rstrip('/')}/{totp.now()}/add"
+            url = f"{self.api_url.rstrip('/')}/add"
         else:
             raise ValueError("URL de l'API non définie.")
 
         logging.info(
             "Payload final envoyé (%s éléments): %s", len(assignments), assignments
         )
+
         try:
             for assignment in assignments:
                 payload = {
@@ -107,34 +112,44 @@ class AssignmentService():
                     "scope": assignment.get("scope") or assignment.get("Scope", ""),
                     "keywords": assignment.get("keywords", ""),
                 }
+
                 response = requests.post(
-                    url, data=payload, timeout=self.REQUEST_TIMEOUT_SECONDS
+                    url,
+                    json=payload,
+                    headers=self._build_totp_headers(key),
+                    timeout=self.REQUEST_TIMEOUT_SECONDS,
                 )
                 response.raise_for_status()
+
             logging.info("Affectations soumises avec succès.")
         except requests.RequestException as e:
             logging.error(f"Erreur lors de la requête HTTP : {e}")
 
     def _request_assignments_with_totp(self, key: str) -> list[dict] | None:
         """Génère un TOTP et demande les affectations à l'API."""
-        totp = pyotp.TOTP(key, digits=8, digest="sha256", interval=60)
-
         if self.api_url is not None:
-            url = f"{self.api_url.rstrip('/')}/{totp.now()}/assignments"
+            url = f"{self.api_url.rstrip('/')}/assignments"
         else:
             raise ValueError("URL de l'API non définie.")
 
         try:
-            response = requests.get(url, timeout=self.REQUEST_TIMEOUT_SECONDS)
+            response = requests.get(
+                url,
+                headers=self._build_totp_headers(key),
+                timeout=self.REQUEST_TIMEOUT_SECONDS,
+            )
             response.raise_for_status()
+
             if response.text:
                 return response.json()
-            else:
-                logging.warning("Réponse vide")
+
+            logging.warning("Réponse vide")
         except requests.RequestException as e:
             logging.error(f"Erreur lors de la requête HTTP : {e}")
         except ValueError as e:
             logging.error(f"Erreur lors du décodage JSON : {e}")
+
+        return None
 
     @staticmethod
     def _deduplicate_assignments(assignments: list[dict]) -> list[dict]:
@@ -174,3 +189,10 @@ class AssignmentService():
             updated.append(normalized)
 
         return AssignmentService._deduplicate_assignments(updated)
+
+    @staticmethod
+    def _build_totp_headers(key: str) -> dict[str, str]:
+        totp = pyotp.TOTP(key, digits=8, digest=hashlib.sha256, interval=60)
+        return {
+            "X-TOTP-Code": totp.now(),
+        }

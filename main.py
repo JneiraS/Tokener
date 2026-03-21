@@ -20,7 +20,7 @@ def main() -> None:
         assignment_manager.submit_assignments(
             assignments,
             scope="PO",
-            new_agent="Mattis LAZANO",
+            new_agent="Matthis LAZANO",
         )
 
     except Exception as e:
